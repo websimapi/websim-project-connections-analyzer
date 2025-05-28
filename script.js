@@ -39,14 +39,40 @@ function App() {
     const allVotes = useMemo(() => room.collection(INSIGHT_VOTE_COLLECTION).getList(), [room.collection(INSIGHT_VOTE_COLLECTION).getList()]);
     
     useEffect(() => {
-        room.collection(PROJECT_INSIGHT_COLLECTION).subscribe(() => {}); // Keep data fresh
-        room.collection(INSIGHT_VOTE_COLLECTION).subscribe(() => {}); // Keep data fresh
+        const insightUnsubscribe = room.collection(PROJECT_INSIGHT_COLLECTION).subscribe(() => {}); // Keep data fresh
+        const voteUnsubscribe = room.collection(INSIGHT_VOTE_COLLECTION).subscribe(() => {}); // Keep data fresh
         
-        const fetchCurrentUser = async () => {
-            const user = await window.websim.getCurrentUser();
-            setCurrentUser(user);
+        let timeoutId;
+        const attemptFetchCurrentUser = async () => {
+            if (window.websim && typeof window.websim.getUser === 'function') {
+                try {
+                    const user = await window.websim.getUser();
+                    setCurrentUser(user);
+                } catch (err) {
+                    console.error("Error fetching current user with window.websim.getUser():", err);
+                    // Potentially set an error state here for the user fetching
+                }
+            } else {
+                console.warn("window.websim.getUser is not available. Retrying in 200ms.");
+                timeoutId = setTimeout(attemptFetchCurrentUser, 200); // Retry after a short delay
+            }
         };
-        fetchCurrentUser();
+
+        attemptFetchCurrentUser();
+
+        return () => {
+            if (timeoutId) {
+                clearTimeout(timeoutId);
+            }
+            // It's good practice to unsubscribe when the component unmounts,
+            // though for these simple (() => {}) callbacks it might not be strictly necessary
+            // if they don't close over component state that could cause issues.
+            // However, the WebsimSocket documentation shows:
+            // const unsubscribe = room.collection('post').subscribe(...); unsubscribe();
+            // So, calling the returned function is the correct way.
+            if (typeof insightUnsubscribe === 'function') insightUnsubscribe();
+            if (typeof voteUnsubscribe === 'function') voteUnsubscribe();
+        };
     }, []);
 
     useEffect(() => {
@@ -355,4 +381,3 @@ Respond ONLY with a JSON object matching this schema, no other text or explanati
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(<App />);
-
